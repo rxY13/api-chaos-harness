@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>接口回归 · API Chaos Harness</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f9;color:#172941;font:15px/1.55 "Microsoft YaHei",sans-serif}
+header{background:#132741;color:#fff}nav,main{max-width:1160px;margin:auto;padding:0 26px}
+nav,.head,.actions,.row{display:flex;align-items:center;gap:12px}nav{height:70px;font-weight:700;letter-spacing:1px}
+.logo{color:#51e1c3;font:900 26px monospace}small,label{color:#63758c;font-size:13px}
+nav small{margin-left:auto;color:#b6ccde}nav small:before{content:"●  ";color:#51e1c3}
+.head{justify-content:space-between;margin:32px 0 24px}h1,h2,p{margin:0}h1{font-size:29px}h2{font-size:17px}
+button,select,a{font:inherit;border-radius:8px;border:1px solid #d3dfea;background:white;padding:9px 14px;cursor:pointer;color:#213956;text-decoration:none}
+button{color:white;background:#2358d6;border-color:#2358d6}button:disabled{opacity:.5}
+.cards,.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:16px 0}
+article{background:white;border:1px solid #dfe6ef;border-radius:14px;padding:21px;min-width:0}
+b{display:block;font:600 28px/1.5 Consolas,monospace;margin-top:6px}
+.good{color:#008469}.bad{color:#ba3445}.grid{grid-template-columns:1.25fr 1fr}
+#chart{height:315px}.row{padding:13px 0;border-bottom:1px solid #edf1f5}
+.row:last-child{border:0}.row span{margin-left:auto;font:14px Consolas,monospace}
+i{font:600 13px Consolas,monospace;background:#eef4ff;color:#305abd;border-radius:5px;padding:3px 7px}
+summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}footer{margin:22px 0 40px;text-align:center;color:#64758b}
+#history{max-width:100%;margin:0 0 12px}
+@media(max-width:760px){nav,main{padding:0 14px}nav{font-size:13px;height:56px}.head{align-items:start;flex-direction:column;margin:20px 0}.cards{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr}.grid,.cards{gap:10px}article{padding:14px}b{font-size:22px}h1{font-size:24px}.actions{gap:6px;flex-wrap:wrap}button,a,select{padding:8px;font-size:14px}#chart{height:250px}}
+@media print{body{background:white}.actions,#history,footer{display:none}.grid{grid-template-columns:1fr 1fr}article{break-inside:avoid}}
+</style>
+<header><nav><span class="logo">▥</span> API CHAOS HARNESS <small id="mode">本地回归</small></nav></header>
+<main>
+<section class="head"><div><h1 id="title">订单审批契约</h1><small id="date">初始库存 10 件 · 每轮独立会话</small></div>
+<div class="actions" id="actions"><label>数量 <select id="units"></select></label><button id="run">运行回归</button><a id="save" hidden>导出报告 ↓</a></div></section>
+<p id="msg" role="status"></p>
+<select id="history" aria-label="历史记录" hidden></select>
+<div id="result" hidden>
+<section class="cards"><article>运行结果<b id="status"></b></article><article>状态机步骤<b id="passed"></b></article><article>六步请求耗时<b id="total"></b></article><article>剩余库存<b id="stock"></b></article></section>
+<section class="grid"><article><h2>步骤耗时 <small> / 毫秒</small></h2><div id="chart"></div></article><article><h2>状态流转与断言</h2><div id="list"></div></article></section>
+<article style="margin:16px 0"><h2>边界值与并发审批</h2>
+<p id="quality"></p><p id="failure" class="bad"></p>
+<details><summary>查看边界用例</summary><ul id="cases"></ul></details></article>
+<article><details><summary>查看请求、响应与预期值</summary><pre id="detail"></pre></details></article>
+</div><footer>库存审批 · HTTP 状态码 / 响应头 / 字段值 / 耗时上限</footer>
+</main>
+<script src="echarts.min.js"></script>
+<script>
+const offline = null;
+const $=id=>document.getElementById(id);
+let runs=[],chart,controller;
+window.addEventListener('pagehide',()=>{controller?.abort();chart?.dispose();chart=null});
+window.addEventListener('pageshow',e=>{if(e.persisted&&runs.length)render(0)});
+function render(index){
+ const r=runs[index],s=r.steps;
+ $('result').hidden=false;
+ $('date').textContent=new Date(r.time).toLocaleString('zh-CN')+' · 申请 '+r.units+' 件';
+ $('status').textContent=r.ok?'通过':'失败';
+ $('status').className=r.ok?'good':'bad';
+ $('passed').textContent=s.filter(x=>x.ok).length+' / '+(r.expected||6);
+ $('total').textContent=s.reduce((t,x)=>t+(x.ms||0),0).toFixed(2)+' ms';
+ $('stock').textContent=s.at(-1)?.response?.stock??'—';
+ const c=r.concurrency,b=Array.isArray(r.boundaries)?r.boundaries:[];
+ $('quality').textContent='边界通过 '+b.filter(x=>x.ok).length+' 项'+(c?.ok&&[c.ops,c.p50ms,c.p95ms,c.p99ms].every(Number.isFinite)?
+  ' · 同单 1 次成功 · 跨会话拒绝 · 多单 8 次审批 / 3 笔成功 / 剩余 1 件 · '+c.ops.toFixed(1)+' 次/秒 · P50 / P95 / P99 为 '+
+  [c.p50ms,c.p95ms,c.p99ms].map(v=>v.toFixed(2)).join(' / ')+' ms':' · 暂无并发结果');
+ $('cases').replaceChildren(...b.map(x=>{const el=document.createElement('li');
+  el.textContent=x.name+' · 预期 '+x.expectedStatus+' / 实际 '+(x.status??'—')+(x.ok?' ✓':' ×');return el}));
+ $('failure').textContent=r.failure?r.failure.phase+' · '+r.failure.error+'，请展开下方脱敏请求和响应。':'';
+ $('detail').textContent=JSON.stringify(r,null,2);
+ $('list').replaceChildren();
+ s.forEach((x,i)=>{
+  const row=document.createElement('div'); row.className='row';
+  const code=document.createElement('i'), value=document.createElement('span');
+  code.textContent=x.status||'—'; value.className=x.ok?'good':'bad';
+  value.textContent=(x.ms??'—')+' ms '+(x.ok?'✓':'×');
+  row.append(code,x.name,value);$('list').append(row);
+ });
+ chart??=echarts.init($('chart'),null,{renderer:'svg'});
+ chart.setOption({animation:false,grid:{left:94,right:58,bottom:28,top:18},
+  xAxis:{type:'value',splitLine:{lineStyle:{color:'#edf1f6'}}},
+  yAxis:{type:'category',inverse:true,data:s.map(x=>x.name),axisLine:{show:false},axisTick:{show:false}},
+  series:[{type:'bar',barWidth:15,showBackground:true,backgroundStyle:{color:'#f4f7fa'},
+   label:{show:true,position:'right'},data:s.map(x=>({value:x.ms||0,itemStyle:{color:x.ok?'#3468dc':'#c53a50',borderRadius:4}}))}]},true);
+ if(!offline){$('save').hidden=false;$('save').href='/report/'+encodeURIComponent(r.id??r.time)}
+}
+async function refresh(){
+ controller?.abort();
+ const current=controller=new AbortController();
+ const res=await fetch('/runs',{signal:current.signal}); if(!res.ok)throw Error();
+ const items=await res.json();if(current.signal.aborted)return; runs=items; $('history').replaceChildren();
+ runs.forEach((r,i)=>$('history').add(new Option((i?'历史':'最新')+' · '+new Date(r.time).toLocaleString('zh-CN')+' · '+(r.ok?'通过':'失败'),i)));
+ $('history').hidden=runs.length<2;
+ if(runs.length)render(0);else $('msg').textContent='选择申请数量，运行第一组契约测试。';
+}
+window.onresize=()=>chart?.resize();
+if(offline){
+ $('actions').remove();$('mode').textContent='离线报告';$('title').textContent='订单审批测试报告';
+ runs=[offline];render(0);
+}else{
+ for(let i=1;i<=10;i++)$('units').add(new Option(i,i));$('units').value=3;
+ $('history').onchange=e=>render(e.target.value);
+ $('run').onclick=async()=>{
+  $('run').disabled=true;$('msg').textContent='回归执行中…';
+  try{
+   const res=await fetch('/runs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({units:+$('units').value})});
+   if(res.status===409){$('msg').textContent='已有回归运行中，请稍后重试。';return}if(!res.ok)throw Error();await refresh();$('msg').textContent='';
+  }catch{$('msg').textContent='运行未完成，请检查服务或稍后重试。'}
+  finally{$('run').disabled=false}
+ };
+ refresh().catch(e=>e.name!=="AbortError" && ($('msg').textContent='无法读取运行历史。'));
+}
+</script></html>

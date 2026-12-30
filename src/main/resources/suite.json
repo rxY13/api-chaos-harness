@@ -1,0 +1,8 @@
+[
+  {"name":"初始化会话","action":"login","status":200,"sla":1500,"expect":{},"extract":"csrf"},
+  {"name":"数量下界","action":"create","units":0,"status":422,"sla":500,"expect":{"$.state":"INVALID","$.stock":10}},
+  {"name":"超出库存","action":"create","units":11,"status":422,"sla":500,"expect":{"$.state":"INVALID","$.stock":10}},
+  {"name":"创建订单","action":"create","units":3,"status":201,"sla":500,"extract":"id","expect":{"$.state":"PENDING","$.stock":10}},
+  {"name":"审批扣减","action":"approve","status":200,"sla":500,"expect":{"$.state":"APPROVED","$.stock":7,"$.approved":1}},
+  {"name":"重复审批拒绝","action":"approve","status":409,"sla":500,"expect":{"$.state":"APPROVED","$.stock":7,"$.approved":1}}
+]

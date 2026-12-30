@@ -1,0 +1,13 @@
+target/
+data/
+.git-cache/
+pgsql/
+.deps/
+package/
+*.tgz
+*.log
+__pycache__/
+.pytest_cache/
+snapshots/
+*.pid
+*.tmp

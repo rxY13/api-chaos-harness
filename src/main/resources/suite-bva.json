@@ -1,0 +1,19 @@
+[
+  {"name": "缺少数量", "body": {}, "status": 422},
+  {"name": "空值", "body": {"units": null}, "status": 422},
+  {"name": "字符串", "body": {"units": "1"}, "status": 422},
+  {"name": "小数", "body": {"units": 1.5}, "status": 422},
+  {"name": "下界外", "body": {"units": 0}, "status": 422},
+  {"name": "下界", "body": {"units": 1}, "status": 201},
+  {"name": "上界", "body": {"units": 10}, "status": 201},
+  {"name": "上界外", "body": {"units": 11}, "status": 422},
+  {"name": "16 个码点", "body": {"units": 1, "label": "123456789012345😀"}, "status": 201},
+  {"name": "17 个码点", "body": {"units": 1, "label": "1234567890123456😀"}, "status": 422},
+  {"name": "格式字符", "body": {"units": 1, "label": "a\u200bb"}, "status": 422},
+  {"name": "方向标记", "body": {"units": 1, "label": "a\u202eb"}, "status": 422},
+  {"name": "负数", "body": {"units": -1}, "status": 422},
+  {"name": "布尔值", "body": {"units": true}, "status": 422},
+  {"name": "超大数量", "body": {"units": 2147483648}, "status": 422},
+  {"name": "非文本标签", "body": {"units": 1, "label": 1}, "status": 422},
+  {"name": "未创建先审批", "body": {}, "status": 404}
+]
